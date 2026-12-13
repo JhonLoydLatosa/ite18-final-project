@@ -1,0 +1,281 @@
+{
+  "users": [
+    {
+      "id": "1",
+      "fullName": "Loyd Jalatosa",
+      "phone": "+639123456789",
+      "email": "loyd@gmail.com",
+      "password": "hello12345",
+      "role": "passenger",
+      "createdAt": "2026-11-01T08:00:00.000Z",
+      "bannedUntil": "2026-12-15T10:42:02.233Z"
+    },
+    {
+      "id": "2",
+      "fullName": "Zedrick Dagdag",
+      "phone": "+639987654321",
+      "email": "zedrick@gmail.com",
+      "password": "hello12345",
+      "role": "driver",
+      "verificationStatus": "approved",
+      "createdAt": "2026-11-01T08:05:00.000Z"
+    },
+    {
+      "id": "1797154790409",
+      "fullName": "Jhon Loyd Latosa",
+      "phone": "+639055648096",
+      "email": "latosajhonloyd@gmail.com",
+      "password": "Latosa02",
+      "role": "passenger",
+      "createdAt": "2026-12-13T09:39:50.409Z",
+      "bannedUntil": "2026-12-15T12:57:43.146Z"
+    }
+  ],
+  "requests": [
+    {
+      "id": "REQ-104",
+      "passenger": "Ella Consigna",
+      "passengerPhone": "09XX XXX XXXX",
+      "initials": "SA",
+      "avatarTone": "#E8ECEB",
+      "pickupName": "Intino Building",
+      "destinationName": "SM City Butuan",
+      "pickup": [
+        8.9478,
+        125.5426
+      ],
+      "destination": [
+        8.9454876,
+        125.533729
+      ],
+      "distanceKm": 1.7,
+      "estimatedFare": 50,
+      "receivedAt": "Just now",
+      "status": "accepted",
+      "acceptedBy": null,
+      "acceptedAt": "2026-12-13T12:53:29.039Z"
+    },
+    {
+      "id": "REQ-105",
+      "passenger": "Andrea Cago",
+      "passengerPhone": "09XX XXX XXXX",
+      "initials": "SB",
+      "avatarTone": "#EAE7E2",
+      "pickupName": "Guingona Park",
+      "destinationName": "Caraga State University",
+      "pickup": [
+        8.9477219,
+        125.5432187
+      ],
+      "destination": [
+        8.9563958,
+        125.5970272
+      ],
+      "distanceKm": 7,
+      "estimatedFare": 100,
+      "receivedAt": "2 min ago"
+    },
+    {
+      "id": "REQ-106",
+      "passenger": "Krisha Libot",
+      "passengerPhone": "09XX XXX XXXX",
+      "initials": "SB",
+      "avatarTone": "#EAE7E2",
+      "pickupName": "Guingona Park",
+      "destinationName": "Caraga State University",
+      "pickup": [
+        8.9477219,
+        125.5432187
+      ],
+      "destination": [
+        8.9563958,
+        125.5970272
+      ],
+      "distanceKm": 7,
+      "estimatedFare": 100,
+      "receivedAt": "2 min ago"
+    }
+  ],
+  "trips": [
+    {
+      "id": "RD-012",
+      "passenger": "Mika Santos",
+      "initials": "MS",
+      "photoUrl": "",
+      "rating": 5,
+      "pickupName": "Guingona Park",
+      "destinationName": "Caraga State University",
+      "pickup": [
+        8.9477,
+        125.5432
+      ],
+      "destination": [
+        8.9564,
+        125.597
+      ],
+      "date": "Nov 28, 2026 · 4:32 PM",
+      "fare": 150,
+      "status": "Completed"
+    },
+    {
+      "id": "RD-013",
+      "passenger": "Noah Reyes",
+      "initials": "NR",
+      "photoUrl": "",
+      "rating": 4.8,
+      "pickupName": "SM City Butuan",
+      "destinationName": "Robinsons Place Butuan",
+      "pickup": [
+        8.9455,
+        125.5337
+      ],
+      "destination": [
+        8.942,
+        125.5199
+      ],
+      "date": "Nov 27, 2026 · 11:15 AM",
+      "fare": 120,
+      "status": "Completed"
+    },
+    {
+      "id": "RD-014",
+      "passenger": "Aira Lim",
+      "initials": "AL",
+      "photoUrl": "",
+      "rating": 5,
+      "pickupName": "Gaisano Mall",
+      "destinationName": "Father Saturnino Urios University",
+      "pickup": [
+        8.9439,
+        125.5317
+      ],
+      "destination": [
+        8.9482,
+        125.5418
+      ],
+      "date": "Nov 26, 2026 · 8:42 AM",
+      "fare": 80,
+      "status": "Completed"
+    }
+  ],
+  "rides": [],
+  "cancellations": [
+    {
+      "userId": "1",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797153958338",
+      "reason": "Changed my mind.",
+      "at": "2026-12-13T09:26:33.781Z",
+      "id": 1
+    },
+    {
+      "userId": "1",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797154023333",
+      "reason": "Driver is taking too long.",
+      "at": "2026-12-13T09:27:21.236Z",
+      "id": 2
+    },
+    {
+      "userId": "1797154790409",
+      "role": "passenger",
+      "type": "completed",
+      "rideId": "1797154848262",
+      "reason": "",
+      "at": "2026-12-13T09:41:16.198Z",
+      "id": 3
+    },
+    {
+      "userId": "1797154790409",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797157168583",
+      "reason": "Changed my mind.",
+      "at": "2026-12-13T10:19:55.204Z",
+      "id": 4
+    },
+    {
+      "userId": "1797154790409",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797157234471",
+      "reason": "Changed my mind.",
+      "at": "2026-12-13T10:20:46.302Z",
+      "id": 5
+    },
+    {
+      "userId": "1797154790409",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797157286950",
+      "reason": "Changed my mind.",
+      "at": "2026-12-13T10:21:36.523Z",
+      "id": 6
+    },
+    {
+      "userId": "1797154790409",
+      "role": "passenger",
+      "type": "banned",
+      "rideId": "1797157286950",
+      "reason": "",
+      "at": "2026-12-13T10:21:36.636Z",
+      "id": 7
+    },
+    {
+      "userId": "2",
+      "role": "driver",
+      "type": "completed",
+      "rideId": "REQ-104",
+      "reason": "",
+      "at": "2026-12-13T10:22:55.169Z",
+      "id": 8
+    },
+    {
+      "userId": "1",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797158173512",
+      "reason": "Driver is taking too long.",
+      "at": "2026-12-13T10:42:02.103Z",
+      "id": 9
+    },
+    {
+      "userId": "1",
+      "role": "passenger",
+      "type": "banned",
+      "rideId": "1797158173512",
+      "reason": "",
+      "at": "2026-12-13T10:42:02.267Z",
+      "id": 10
+    },
+    {
+      "userId": "1797154790409",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797166596588",
+      "reason": "Driver is taking too long.",
+      "at": "2026-12-13T12:56:54.519Z",
+      "id": 11
+    },
+    {
+      "userId": "1797154790409",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797166620322",
+      "reason": "Driver asked me to cancel.",
+      "at": "2026-12-13T12:57:15.262Z",
+      "id": 12
+    },
+    {
+      "userId": "1797154790409",
+      "role": "passenger",
+      "type": "cancelled",
+      "rideId": "1797166653201",
+      "reason": "Changed my mind.",
+      "at": "2026-12-13T12:57:43.050Z",
+      "id": 13
+    }
+  ]
+}

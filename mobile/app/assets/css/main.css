@@ -1,0 +1,147 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@600;700&display=swap');
+
+:root {
+  --sakay-brand: #ED5000;
+  --sakay-brand-strong: #D94700;
+  --sakay-brand-soft: #FFF2E9;
+  --sakay-page: #F5F2EF;
+  --sakay-surface: #FFFFFF;
+  --sakay-ink: #211C18;
+  --sakay-muted: #716A64;
+  --sakay-border: #E8E1DB;
+  --sakay-card-shadow: 0 5px 18px rgba(48, 34, 24, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: var(--sakay-page);
+  color: var(--sakay-ink);
+}
+
+h1, h2, h3, .brand-text {
+  font-family: 'Poppins', sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body .app-wrapper main[class] :is(button, a, input, select, textarea):not(.password-input):focus-visible {
+  outline: 2px solid var(--sakay-brand);
+  outline-offset: 3px;
+}
+
+body .app-wrapper main[class] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):not(.password-input):focus-visible {
+  border-color: var(--sakay-brand);
+  box-shadow: 0 0 0 3px rgba(237, 80, 0, 0.14);
+}
+
+body .app-wrapper main[class] :is(
+  .book-card,
+  .flow-card,
+  .destination-card,
+  .ride-entry,
+  .empty-history,
+  .ride-card,
+  .request-card,
+  .dashboard-panel,
+  .summary-card,
+  .profile-card,
+  .information-card,
+  .payment-card,
+  .feedback-card,
+  .thank-you-card,
+  .offline-card,
+  .empty-ride-card,
+  .empty-rides
+) {
+  border: 1px solid var(--sakay-border);
+  border-radius: 18px;
+  background: var(--sakay-surface);
+  box-shadow: var(--sakay-card-shadow);
+}
+
+body .app-wrapper main[class] :is(
+  .primary-button,
+  .btn-book,
+  .book-button,
+  .open-ride-button,
+  .go-online-button,
+  .accept-button,
+  .submit-button,
+  .btn-signin,
+  .payment-confirm-button
+) {
+  min-height: 44px;
+  border-radius: 12px;
+  background-color: var(--sakay-brand);
+  color: #FFFFFF;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(205, 72, 10, 0.14);
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+body .app-wrapper main[class] :is(
+  .primary-button,
+  .btn-book,
+  .book-button,
+  .open-ride-button,
+  .go-online-button,
+  .accept-button,
+  .submit-button,
+  .btn-signin,
+  .payment-confirm-button
+):hover:not(:disabled) {
+  background-color: var(--sakay-brand-strong);
+  box-shadow: 0 6px 16px rgba(205, 72, 10, 0.2);
+}
+
+body .app-wrapper main[class] :is(
+  .setting-dialog,
+  .edit-dialog,
+  .profile-dialog,
+  .cancel-dialog,
+  .forgot-dialog,
+  .notification-popover
+) {
+  border: 1px solid var(--sakay-border);
+  border-radius: 18px;
+  box-shadow: 0 14px 36px rgba(30, 20, 14, 0.16);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
