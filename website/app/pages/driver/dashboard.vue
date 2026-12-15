@@ -6,6 +6,7 @@ useHead({
 })
 
 const authStore = useAuthStore()
+const api = useApi()
 const isOnline = useState<boolean>('sakay-driver-online', () => false)
 const router = useRouter()
 const historyFilter = ref<'All' | 'Completed' | 'Cancelled'>('All')
@@ -61,11 +62,34 @@ const sampleTrips: DriverHistoryTrip[] = [
   }
 ]
 
+const historyTrips = ref<DriverHistoryTrip[]>(sampleTrips)
+onMounted(async () => {
+  try {
+    const records = await api<any[]>('/trips')
+    const driverId = authStore.user?.role === 'driver' ? authStore.user.id : undefined
+    historyTrips.value = records
+      .filter((trip) => !trip.driverId || trip.driverId === driverId)
+      .map((trip) => ({
+        ...trip,
+        id: String(trip.id),
+        initials: trip.initials || String(trip.passenger || 'R').split(/\s+/).map((part: string) => part[0]).join('').slice(0, 2).toUpperCase(),
+        photoUrl: trip.photoUrl || makeAvatar('#E7EDE8', '#D6A27D', '#342722', '#7F9B8B'),
+        rating: typeof trip.rating === 'number' ? trip.rating : null,
+        pickup: Array.isArray(trip.pickup) ? trip.pickup : [8.9477, 125.5432],
+        destination: Array.isArray(trip.destination) ? trip.destination : [8.9564, 125.597],
+        status: trip.status === 'Cancelled' ? 'Cancelled' : 'Completed',
+        fare: Number(trip.fare || 0)
+      } as DriverHistoryTrip))
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+  } catch {
+    // Keep the existing sample history visible if the mock API is offline.
+  }
+})
 const filteredHistory = computed(() => historyFilter.value === 'All'
-  ? sampleTrips
-  : sampleTrips.filter((trip) => trip.status === historyFilter.value))
+  ? historyTrips.value
+  : historyTrips.value.filter((trip) => trip.status === historyFilter.value))
 const mapTrips = computed(() => filteredHistory.value.filter((trip) => trip.status === 'Completed'))
-const completedTrips = computed(() => sampleTrips.filter((trip) => trip.status === 'Completed'))
+const completedTrips = computed(() => historyTrips.value.filter((trip) => trip.status === 'Completed'))
 const totalEarnings = computed(() => completedTrips.value.reduce((sum, trip) => sum + trip.fare, 0))
 const averageRating = computed(() => {
   const ratedTrips = completedTrips.value.filter((trip) => trip.rating !== null)

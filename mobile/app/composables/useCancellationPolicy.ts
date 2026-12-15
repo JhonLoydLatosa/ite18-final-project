@@ -9,24 +9,47 @@ export const useCancellationPolicy = () => {
   const auth = useAuthStore()
   const api = useApi()
 
-  async function logEvent(type: CancellationEvent['type'], rideId: string, reason = '') {
+  async function logEvent(
+    type: CancellationEvent['type'],
+    rideId: string,
+    reason = '',
+    description?: string,
+    evidenceImage?: string
+  ) {
     const user = auth.user
     if (!user?.id) return
     await api('/cancellations', {
       method: 'POST',
-      body: { userId: user.id, role: user.role, type, rideId, reason, at: new Date().toISOString() }
+      body: {
+        userId: user.id,
+        role: user.role,
+        type,
+        rideId,
+        reason,
+        description: description?.trim() || null,
+        evidenceImage: evidenceImage || null,
+        at: new Date().toISOString()
+      }
     })
   }
 
-  async function recordCancellation(payload: { rideId: string; reason: string }): Promise<CancellationOutcome> {
+  async function recordCancellation(payload: {
+    rideId: string
+    reason: string
+    description?: string
+    evidenceImage?: string
+  }): Promise<CancellationOutcome> {
     const user = auth.user
-    if (!user?.id) return { status: 'ok' }
+    if (!user?.id) {
+      if (payload.evidenceImage) throw new Error('Sign in before submitting cancellation evidence.')
+      return { status: 'ok' }
+    }
 
     // A driver cancelling because the passenger did not show up is not counted.
     if (user.role === 'driver' && payload.reason === 'Passenger No-Show') return { status: 'ok' }
 
     try {
-      await logEvent('cancelled', payload.rideId, payload.reason)
+      await logEvent('cancelled', payload.rideId, payload.reason, payload.description, payload.evidenceImage)
       const recent = await api<CancellationEvent[]>(
         `/cancellations?userId=${encodeURIComponent(user.id)}&_sort=at&_order=desc&_limit=${CANCELLATION_LIMIT + 2}`
       )
@@ -41,6 +64,7 @@ export const useCancellationPolicy = () => {
       }
       if (result.count === CANCELLATION_LIMIT - 1) return { status: 'warning' }
     } catch {
+      if (payload.evidenceImage) throw new Error('Cancellation evidence could not be saved.')
       // The mock API is unreachable: keep the cancellation, skip the ban check.
     }
     return { status: 'ok' }

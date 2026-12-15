@@ -4,21 +4,28 @@ import type { RideStatus } from '~/stores/passenger-ride'
 useHead({ title: 'Ride Status - SAKAY' })
 
 const rideStore = usePassengerRideStore()
+const authStore = useAuthStore()
+const requestSyncError = ref('')
 const router = useRouter()
 const ride = computed(() => rideStore.ride)
 const passengerNotice = useState('sakay-passenger-ride-notice', () => '')
 const cancelDialogOpen = ref(false)
 const cancelWarningOpen = ref(false)
 const cancelReason = ref('')
+const cancelDescription = ref('')
 const cancelError = ref('')
 const cancelling = ref(false)
 const cancellationPolicy = useCancellationPolicy()
 const currentTime = ref(Date.now())
 let clockInterval: ReturnType<typeof setInterval> | null = null
 const cancellationReasons = [
-  'Driver asked me to cancel.',
-  'Changed my mind.',
-  'Driver is taking too long.'
+  'Change of plans',
+  'Found another transportation option',
+  'Incorrect pickup or destination location',
+  'Long waiting time',
+  'Booking made by mistake',
+  'Emergency or personal matter',
+  'Other',
 ]
 const cancellationWarningApplies = computed(() => {
   const acceptedAt = ride.value?.acceptedAt
@@ -78,6 +85,11 @@ onMounted(() => {
   if (!ride.value || ride.value.status === 'draft') {
     void router.replace('/passenger')
   } else {
+    if (ride.value.status === 'requested' && authStore.user?.role === 'passenger') {
+      void ensurePassengerRideRequest(ride.value, authStore.user).catch(() => {
+        requestSyncError.value = 'Your ride request could not reach drivers. Check that the Mock API is running.'
+      })
+    }
     clockInterval = setInterval(() => {
       currentTime.value = Date.now()
     }, 1000)
@@ -90,6 +102,7 @@ function advanceRideProgress() {
 
 function openCancelDialog() {
   cancelReason.value = ''
+  cancelDescription.value = ''
   cancelError.value = ''
   cancelWarningOpen.value = false
   cancelDialogOpen.value = true
@@ -98,6 +111,10 @@ function openCancelDialog() {
 function continueCancellation() {
   if (!cancelReason.value) {
     cancelError.value = 'Select a cancellation reason to continue.'
+    return
+  }
+  if (cancelReason.value === 'Other' && !cancelDescription.value.trim()) {
+    cancelError.value = 'Enter a reason before continuing.'
     return
   }
   cancelError.value = ''
@@ -119,7 +136,11 @@ async function completePassengerCancellation() {
   }
 
   cancelling.value = true
-  const outcome = await cancellationPolicy.recordCancellation({ rideId, reason })
+  const outcome = await cancellationPolicy.recordCancellation({
+    rideId,
+    reason,
+    description: reason === 'Other' ? cancelDescription.value : undefined
+  })
   cancelling.value = false
   cancelDialogOpen.value = false
 
@@ -209,7 +230,7 @@ function closeCancelDialog() {
 
         <p v-if="ride.status === 'requested'" class="searching-message">
           <span class="loading-ring" aria-hidden="true"></span>
-          <strong>Finding a driver...</strong>
+          <strong>{{ requestSyncError || 'Finding a driver...' }}</strong>
         </p>
         <div v-if="ride.driver" class="driver-card">
           <span class="driver-avatar" aria-hidden="true">{{ ride.driver.name.charAt(0) }}</span>
@@ -296,6 +317,11 @@ function closeCancelDialog() {
               <span>{{ reason }}</span>
             </label>
           </fieldset>
+          <label v-if="cancelReason === 'Other'" class="cancel-description">
+            <span>Tell us why you are cancelling</span>
+            <textarea v-model="cancelDescription" rows="3" maxlength="200" placeholder="Enter a reason"></textarea>
+            <small>{{ cancelDescription.length }}/200 characters</small>
+          </label>
           <p v-if="cancelError" class="field-error" role="alert">{{ cancelError }}</p>
           <div class="cancel-dialog-actions">
             <button type="button" class="secondary-button" @click="closeCancelDialog">Keep Ride</button>
@@ -604,6 +630,34 @@ function closeCancelDialog() {
 .cancel-reasons input {
   margin-top: 0.16rem;
   accent-color: #ED5000;
+}
+
+.cancel-description {
+  display: grid;
+  gap: 0.35rem;
+  color: #353535;
+  font-size: 0.78rem;
+}
+
+.cancel-description textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  border: 1px solid #D9D9D9;
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+  color: #222222;
+  font: inherit;
+}
+
+.cancel-description textarea:focus {
+  outline: 2px solid #F47B38;
+  outline-offset: 1px;
+}
+
+.cancel-description small {
+  color: #777777;
+  text-align: right;
 }
 
 .cancel-dialog-actions {

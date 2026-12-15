@@ -14,6 +14,8 @@ const props = withDefaults(
 )
 
 const pickup = ref('')
+const pickupMode = ref<'current' | 'search'>('current')
+const isLocatingPickup = ref(false)
 const destination = ref('')
 const selectedPickup = ref<Place | null>(null)
 const selectedDestination = ref<Place | null>(null)
@@ -34,6 +36,8 @@ const errors = reactive({
   destination: ''
 })
 const requests: Partial<Record<LocationField, AbortController>> = {}
+
+onMounted(() => useCurrentLocation())
 
 watch(
   () => props.initialDestination,
@@ -81,6 +85,53 @@ async function searchLocations(field: LocationField) {
   } finally {
     if (requests[field] === controller) isSearching[field] = false
   }
+}
+
+function choosePickupMode(mode: 'current' | 'search') {
+  pickupMode.value = mode
+  clearSelection('pickup')
+  pickup.value = ''
+  errors.pickup = ''
+  if (mode === 'current') useCurrentLocation()
+}
+
+function useCurrentLocation() {
+  if (!navigator.geolocation || isLocatingPickup.value) {
+    searchStatus.pickup = 'Location access is unavailable in this browser.'
+    return
+  }
+
+  clearSelection('pickup')
+  isLocatingPickup.value = true
+  searchStatus.pickup = 'Finding your current location...'
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const latitude = position.coords.latitude
+      const longitude = position.coords.longitude
+      isLocatingPickup.value = false
+      if (!isWithinButuanCity(latitude, longitude)) {
+        searchStatus.pickup = 'Your current location is outside the Butuan City service area. Search for a pickup point in Butuan.'
+        return
+      }
+
+      const place: Place = {
+        name: 'Current location',
+        address: 'Your detected location',
+        label: 'Current location',
+        latitude,
+        longitude
+      }
+      selectedPickup.value = place
+      pickup.value = place.label
+      searchStatus.pickup = 'Current location detected.'
+      errors.pickup = ''
+    },
+    () => {
+      isLocatingPickup.value = false
+      searchStatus.pickup = 'Could not access your location. Allow location access or search for a pickup point.'
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+  )
 }
 
 function selectPlace(field: LocationField, place: Place) {
@@ -134,38 +185,47 @@ onBeforeUnmount(() => {
 
     <form class="book-form" novalidate @submit.prevent="onSubmit">
       <div class="field-group">
-        <label for="ride-pickup" class="field-label">Pickup</label>
-        <input
-          id="ride-pickup"
-          v-model="pickup"
-          type="text"
-          autocomplete="off"
-          placeholder="Search in Butuan City"
-          @input="clearSelection('pickup')"
-          @keydown.enter.prevent="searchLocations('pickup')"
-          class="field-input"
-          :class="{ 'has-error': errors.pickup }"
-          :aria-invalid="!!errors.pickup"
-          :aria-describedby="errors.pickup ? 'pickup-error' : undefined"
-        />
-        <button
-          type="button"
-          class="search-location-button"
-          :disabled="pickup.trim().length < 3 || isSearching.pickup"
-          @click="searchLocations('pickup')"
-        >
-          {{ isSearching.pickup ? 'Searching...' : 'Search pickup in Butuan' }}
-        </button>
-        <ul v-if="suggestions.pickup.length" class="location-suggestions">
-          <li v-for="place in suggestions.pickup" :key="`${place.latitude},${place.longitude}`">
-            <button type="button" @click="selectPlace('pickup', place)">
-              {{ place.label }}
-            </button>
-          </li>
-        </ul>
-        <p v-if="searchStatus.pickup" class="search-status" role="status">
-          {{ searchStatus.pickup }}
+        <label for="pickup-choice" class="field-label">Pickup</label>
+        <select id="pickup-choice" class="field-input pickup-select" :class="{ 'search-mode': pickupMode === 'search' }" :value="pickupMode" @change="choosePickupMode(($event.target as HTMLSelectElement).value as 'current' | 'search')">
+          <option value="current">Use current location</option>
+          <option value="search">Search another pickup point</option>
+        </select>
+        <p v-if="pickupMode === 'current'" class="search-status" role="status">
+          {{ isLocatingPickup ? 'Finding your current location...' : selectedPickup ? 'Current location detected.' : searchStatus.pickup || 'Your pickup will use your current location.' }}
         </p>
+        <template v-else>
+          <input
+            id="ride-pickup"
+            v-model="pickup"
+            type="text"
+            autocomplete="off"
+            placeholder="Search in Butuan City"
+            @input="clearSelection('pickup')"
+            @keydown.enter.prevent="searchLocations('pickup')"
+            class="field-input"
+            :class="{ 'has-error': errors.pickup }"
+            :aria-invalid="!!errors.pickup"
+            :aria-describedby="errors.pickup ? 'pickup-error' : undefined"
+          />
+          <button
+            type="button"
+            class="search-location-button"
+            :disabled="pickup.trim().length < 3 || isSearching.pickup"
+            @click="searchLocations('pickup')"
+          >
+            {{ isSearching.pickup ? 'Searching...' : 'Search pickup in Butuan' }}
+          </button>
+          <ul v-if="suggestions.pickup.length" class="location-suggestions">
+            <li v-for="place in suggestions.pickup" :key="`${place.latitude},${place.longitude}`">
+              <button type="button" @click="selectPlace('pickup', place)">
+                {{ place.label }}
+              </button>
+            </li>
+          </ul>
+          <p v-if="searchStatus.pickup" class="search-status" role="status">
+            {{ searchStatus.pickup }}
+          </p>
+        </template>
         <p v-if="errors.pickup" id="pickup-error" class="field-error" role="alert">
           <span aria-hidden="true">⚠</span> {{ errors.pickup }}
         </p>
@@ -248,6 +308,29 @@ onBeforeUnmount(() => {
   gap: 0.32rem;
 }
 
+.pickup-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pickup-choice {
+  border: 1px solid #D9D9D9;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #353535;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.pickup-choice.active {
+  border-color: #ED5000;
+  background: #FFF0E8;
+  color: #B74308;
+}
+
 .location-suggestions {
   position: absolute;
   z-index: 20;
@@ -324,6 +407,12 @@ onBeforeUnmount(() => {
   color: #000000;
   font-family: 'Inter', sans-serif;
   font-size: 0.88rem;
+}
+
+.pickup-select.search-mode {
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .field-input:focus {

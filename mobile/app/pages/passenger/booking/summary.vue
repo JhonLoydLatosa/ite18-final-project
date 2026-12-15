@@ -3,17 +3,38 @@ useHead({ title: 'Booking Summary - SAKAY' })
 
 const rideStore = usePassengerRideStore()
 const router = useRouter()
+const submitting = ref(false)
 const ride = computed(() => rideStore.ride)
+const auth = useAuthStore()
+const bookingError = ref('')
 
 onMounted(() => {
+  auth.hydrateSession()
   rideStore.hydrate()
   if (!ride.value || ride.value.status !== 'draft') {
     void router.replace('/passenger')
   }
 })
 
-function confirmBooking() {
-  if (rideStore.confirmBooking()) void router.push('/passenger/ride')
+async function confirmBooking() {
+  bookingError.value = ''
+  const booking = ride.value
+  const passenger = auth.user
+  if (!booking || booking.status !== 'draft' || submitting.value) return
+  if (passenger?.role !== 'passenger') {
+    bookingError.value = 'A passenger login is needed to confirm this booking. Sign in again as a passenger.'
+    return
+  }
+
+  submitting.value = true
+  try {
+    await ensurePassengerRideRequest(booking, passenger)
+    if (rideStore.confirmBooking()) void router.push('/passenger/ride')
+  } catch {
+    bookingError.value = 'The ride request could not be sent. Check that the Mock API is running, then try again.'
+  } finally {
+    submitting.value = false
+  }
 }
 
 function cancelBooking() {
@@ -47,9 +68,10 @@ function cancelBooking() {
           <div><dt>Payment Status</dt><dd>{{ ride.paymentStatus }}</dd></div>
           <div class="fare-row"><dt>Estimated Fare</dt><dd>₱ {{ ride.estimatedFare.toFixed(2) }}</dd></div>
         </dl>
+        <p v-if="bookingError" role="alert">{{ bookingError }}</p>
         <div class="action-row">
           <button type="button" class="secondary-button" @click="cancelBooking">Cancel</button>
-          <button type="button" class="primary-button" @click="confirmBooking">Confirm Booking</button>
+          <button type="button" class="primary-button" :disabled="submitting" @click="confirmBooking">{{ submitting ? 'Sending...' : 'Confirm Booking' }}</button>
         </div>
       </section>
     </section>

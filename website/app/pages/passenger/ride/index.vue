@@ -5,6 +5,8 @@ import type { CancellationOutcome } from '~/composables/useCancellationPolicy'
 useHead({ title: 'Ride Status - SAKAY' })
 
 const rideStore = usePassengerRideStore()
+const authStore = useAuthStore()
+const requestSyncError = ref('')
 const router = useRouter()
 const ride = computed(() => rideStore.ride)
 const passengerNotice = useState('sakay-passenger-ride-notice', () => '')
@@ -24,7 +26,7 @@ const cancellationReasons = [
   'Long waiting time',
   'Booking made by mistake',
   'Emergency or personal matter',
-  'Other'
+  'Other',
 ]
 const cancellationWarningApplies = computed(() => {
   const acceptedAt = ride.value?.acceptedAt
@@ -84,6 +86,11 @@ onMounted(() => {
   if (!ride.value || ride.value.status === 'draft') {
     void router.replace('/passenger')
   } else {
+    if (ride.value.status === 'requested' && authStore.user?.role === 'passenger') {
+      void ensurePassengerRideRequest(ride.value, authStore.user).catch(() => {
+        requestSyncError.value = 'Your ride request could not reach drivers. Check that the Mock API is running.'
+      })
+    }
     clockInterval = setInterval(() => {
       currentTime.value = Date.now()
     }, 1000)
@@ -108,7 +115,7 @@ function continueCancellation() {
     return
   }
   if (cancelReason.value === 'Other' && !cancelDescription.value.trim()) {
-    cancelError.value = 'Describe why you are cancelling this ride.'
+    cancelError.value = 'Enter a reason before continuing.'
     return
   }
   cancelError.value = ''
@@ -227,7 +234,7 @@ function closeCancelDialog() {
 
         <p v-if="ride.status === 'requested'" class="searching-message">
           <span class="loading-ring" aria-hidden="true"></span>
-          <strong>Finding a driver...</strong>
+          <strong>{{ requestSyncError || 'Finding a driver...' }}</strong>
         </p>
         <div v-if="ride.driver" class="driver-card">
           <span class="driver-avatar" aria-hidden="true">{{ ride.driver.name.charAt(0) }}</span>
@@ -316,7 +323,8 @@ function closeCancelDialog() {
           </fieldset>
           <label v-if="cancelReason === 'Other'" class="cancel-description">
             <span>Tell us why you are cancelling</span>
-            <textarea v-model="cancelDescription" rows="3" maxlength="500" placeholder="Enter a reason"></textarea>
+            <textarea v-model="cancelDescription" rows="3" maxlength="200" placeholder="Enter a reason"></textarea>
+            <small>{{ cancelDescription.length }}/200 characters</small>
           </label>
           <p v-if="cancelError" class="field-error" role="alert">{{ cancelError }}</p>
           <div class="cancel-dialog-actions">
@@ -626,6 +634,34 @@ function closeCancelDialog() {
 .cancel-reasons input {
   margin-top: 0.16rem;
   accent-color: #ED5000;
+}
+
+.cancel-description {
+  display: grid;
+  gap: 0.35rem;
+  color: #353535;
+  font-size: 0.78rem;
+}
+
+.cancel-description textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  border: 1px solid #D9D9D9;
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+  color: #222222;
+  font: inherit;
+}
+
+.cancel-description textarea:focus {
+  outline: 2px solid #F47B38;
+  outline-offset: 1px;
+}
+
+.cancel-description small {
+  color: #777777;
+  text-align: right;
 }
 
 .cancel-dialog-actions {

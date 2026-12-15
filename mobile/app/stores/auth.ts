@@ -23,6 +23,53 @@ export interface ActiveUser {
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<ActiveUser | null>(null)
   const token = ref('')
+  const sessionStorageKey = 'sakay.auth-session.v1'
+
+  function hydrateSession() {
+    if (!import.meta.client || user.value) return
+    try {
+      const savedSession = sessionStorage.getItem(sessionStorageKey)
+      if (savedSession) {
+        const parsed = JSON.parse(savedSession) as { user?: ActiveUser; token?: string }
+        if (
+          parsed.user
+          && ['passenger', 'driver'].includes(parsed.user.role)
+          && typeof parsed.token === 'string'
+        ) {
+          user.value = parsed.user
+          token.value = parsed.token
+        }
+      }
+    } catch {
+      try {
+        sessionStorage.removeItem(sessionStorageKey)
+      } catch {
+        // Storage may be unavailable in private or restricted browser contexts.
+      }
+    }
+  }
+
+  if (import.meta.client) {
+    hydrateSession()
+    watch(
+      [user, token],
+      ([sessionUser, sessionToken]) => {
+        try {
+          if (sessionUser && sessionToken) {
+            sessionStorage.setItem(sessionStorageKey, JSON.stringify({
+              user: sessionUser,
+              token: sessionToken
+            }))
+          } else {
+            sessionStorage.removeItem(sessionStorageKey)
+          }
+        } catch {
+          // Session persistence is optional and must not interrupt login or signup.
+        }
+      },
+      { deep: true, flush: 'sync' }
+    )
+  }
 
   function setUserFromFullName(
     fullName: string,
@@ -119,7 +166,8 @@ export const useAuthStore = defineStore('auth', () => {
     const api = useApi()
     const res = await api<{ token: string; user: any }>('/auth/register', {
       method: 'POST',
-      body: payload
+      body: payload,
+      timeout: 15000
     })
     applySession(res)
   }
@@ -163,6 +211,7 @@ export const useAuthStore = defineStore('auth', () => {
     setUserFromFullName,
     setUserFromParts,
     updatePersonalInfo,
+    hydrateSession,
     login,
     register,
     setDriverVehicle,

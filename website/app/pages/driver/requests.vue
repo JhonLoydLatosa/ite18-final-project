@@ -19,37 +19,13 @@ const requests = useState<IncomingDriverRideRequest[]>(
   'sakay-driver-requests',
   () => []
 )
-const passengerRequest = computed<IncomingDriverRideRequest | null>(() => {
-  const ride = passengerRideStore.ride
-  if (!ride || ride.status !== 'requested') return null
-
-  const passenger = authStore.user?.role === 'passenger' ? authStore.user : null
-  return {
-    id: `PASSENGER-${ride.id}`,
-    passenger: passenger?.fullName || 'Passenger',
-    passengerPhone: passenger?.phone || 'Not provided',
-    initials: passenger?.firstName.charAt(0).toUpperCase() || 'P',
-    avatarTone: '#E8ECEB',
-    pickupName: ride.pickup.label,
-    destinationName: ride.destination.label,
-    pickup: [ride.pickup.latitude, ride.pickup.longitude],
-    destination: [ride.destination.latitude, ride.destination.longitude],
-    distanceKm: ride.distanceMeters / 1000,
-    estimatedFare: ride.estimatedFare,
-    receivedAt: 'Just now',
-    paymentMethod: ride.paymentMethod,
-    passengerRideId: ride.id
-  }
-})
-const availableRequests = computed(() => [
-  ...(passengerRequest.value ? [passengerRequest.value] : []),
-  ...requests.value
-])
+const availableRequests = computed(() => requests.value)
 const pendingRequests = computed(() => availableRequests.value.length)
 const hasRideInProgress = computed(() => activeRide.value !== null && (
   activeRide.value.status !== 'completed'
   || activeRide.value.paymentStatus !== 'PAID'
 ))
+let requestRefreshTimer: ReturnType<typeof setInterval> | null = null
 const driverName = computed(() => authStore.user?.role === 'driver'
   ? authStore.user.firstName
   : 'Driver')
@@ -59,6 +35,7 @@ const restricted = ref(false)
 onMounted(() => {
   passengerRideStore.hydrate()
   void loadRequests()
+  requestRefreshTimer = setInterval(() => { void loadRequests() }, 5000)
   void cancellationPolicy.refreshRestriction().then((value) => {
     restricted.value = value
     if (value) isOnline.value = false
@@ -99,6 +76,10 @@ watch(
   }
 )
 
+onBeforeUnmount(() => {
+  if (requestRefreshTimer !== null) clearInterval(requestRefreshTimer)
+})
+
 function formatPeso(amount: number): string {
   return `₱${amount.toFixed(2)}`
 }
@@ -117,20 +98,18 @@ async function acceptRequest(request: IncomingDriverRideRequest) {
   }
   if (!isOnline.value || hasRideInProgress.value) return
 
-  if (!request.passengerRideId) {
-    try {
-      await api(`/requests/${encodeURIComponent(request.id)}`, {
-        method: 'PATCH',
-        body: {
-          status: 'accepted',
-          acceptedBy: authStore.user?.id ?? null,
-          acceptedAt: new Date().toISOString()
-        }
-      })
-    } catch {
-      feedback.value = 'This request could not be accepted. Refresh the request list and try again.'
-      return
-    }
+  try {
+    await api(`/requests/${encodeURIComponent(request.id)}`, {
+      method: 'PATCH',
+      body: {
+        status: 'accepted',
+        acceptedBy: authStore.user?.id ?? null,
+        acceptedAt: new Date().toISOString()
+      }
+    })
+  } catch {
+    feedback.value = 'This request could not be accepted. Refresh the request list and try again.'
+    return
   }
 
   activeRide.value = {
@@ -151,20 +130,18 @@ async function acceptRequest(request: IncomingDriverRideRequest) {
 async function declineRequest(request: IncomingDriverRideRequest) {
   if (!isOnline.value || hasRideInProgress.value) return
 
-  if (!request.passengerRideId) {
-    try {
-      await api(`/requests/${encodeURIComponent(request.id)}`, {
-        method: 'PATCH',
-        body: {
-          status: 'declined',
-          declinedBy: authStore.user?.id ?? null,
-          declinedAt: new Date().toISOString()
-        }
-      })
-    } catch {
-      feedback.value = 'This request could not be declined. Please try again.'
-      return
-    }
+  try {
+    await api(`/requests/${encodeURIComponent(request.id)}`, {
+      method: 'PATCH',
+      body: {
+        status: 'declined',
+        declinedBy: authStore.user?.id ?? null,
+        declinedAt: new Date().toISOString()
+      }
+    })
+  } catch {
+    feedback.value = 'This request could not be declined. Please try again.'
+    return
   }
 
   requests.value = requests.value.filter((item) => item.id !== request.id)

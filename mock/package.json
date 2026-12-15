@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "JSON Server mock REST API for the SAKAY frontend (fictional data only)",
   "scripts": {
-    "mock": "json-server db.json --port 3001 --routes routes.json --middlewares middleware.js"
+    "mock": "json-server db.json --host 0.0.0.0 --port 3001 --routes routes.json --middlewares middleware.js"
   },
   "devDependencies": {
     "json-server": "0.17.4"

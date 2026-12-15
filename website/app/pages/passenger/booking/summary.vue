@@ -3,12 +3,14 @@ useHead({ title: 'Booking Summary - SAKAY' })
 
 const rideStore = usePassengerRideStore()
 const router = useRouter()
+const submitting = ref(false)
 const ride = computed(() => rideStore.ride)
 const auth = useAuthStore()
 const policy = useCancellationPolicy()
 const bookingError = ref('')
 
 onMounted(() => {
+  auth.hydrateSession()
   rideStore.hydrate()
   if (!ride.value || ride.value.status !== 'draft') {
     void router.replace('/passenger')
@@ -17,18 +19,26 @@ onMounted(() => {
 
 async function confirmBooking() {
   bookingError.value = ''
+  if (submitting.value) return
+  submitting.value = true
   try {
     if (await policy.refreshRestriction()) {
       bookingError.value = 'Your account is temporarily restricted from booking because of three consecutive cancellations within two hours.'
       return
     }
     if (auth.user?.role !== 'passenger') {
-      bookingError.value = 'A passenger account is required to create a booking.'
+      bookingError.value = 'A passenger login is needed to confirm this booking. Sign in again as a passenger.'
       return
     }
+    const booking = ride.value
+    const passenger = auth.user
+    if (!booking || booking.status !== 'draft') return
+    await ensurePassengerRideRequest(booking, passenger)
     if (rideStore.confirmBooking()) void router.push('/passenger/ride')
   } catch {
-    bookingError.value = 'Your booking eligibility could not be checked. Please try again.'
+    bookingError.value = 'The ride request could not be sent. Check that the Mock API is running, then try again.'
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -66,7 +76,7 @@ function cancelBooking() {
         <p v-if="bookingError" role="alert">{{ bookingError }}</p>
         <div class="action-row">
           <button type="button" class="secondary-button" @click="cancelBooking">Cancel</button>
-          <button type="button" class="primary-button" @click="confirmBooking">Confirm Booking</button>
+          <button type="button" class="primary-button" :disabled="submitting" @click="confirmBooking">{{ submitting ? 'Sending...' : 'Confirm Booking' }}</button>
         </div>
       </section>
     </section>

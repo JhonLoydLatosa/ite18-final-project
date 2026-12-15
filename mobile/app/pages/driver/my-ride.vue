@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import * as QRCode from 'qrcode'
 import type { DriverCurrentRide, DriverRideStatus } from '~/types/driver'
+import type { CancellationOutcome } from '~/composables/useCancellationPolicy'
 
 useHead({
   title: 'My Ride | SAKAY'
@@ -19,13 +20,33 @@ const qrCodeDataUrl = ref('')
 const qrCodeError = ref('')
 const cancelDialogOpen = ref(false)
 const cancelReason = ref('')
+const cancelDescription = ref('')
+const evidenceImage = ref('')
+const evidenceFileName = ref('')
+const evidenceInput = ref<HTMLInputElement | null>(null)
 const cancelError = ref('')
 const cancelling = ref(false)
 const cancellationPolicy = useCancellationPolicy()
+const driverHistory = useDriverRideHistory()
 const currentTime = ref(Date.now())
 const driverNotice = useState('sakay-driver-cancellation-notice', () => '')
 let clockInterval: ReturnType<typeof setInterval> | null = null
-const driverCancellationReasons = ['Vehicle breakdown', 'Emergency']
+const driverCancellationReasons = [
+  'Unexpected motorcycle-related issue',
+  'Vehicle breakdown or mechanical problem',
+  'Accident or road incident',
+  'Unable to reach the pickup location',
+  'Personal emergency',
+  'Health-related issue',
+  'Other'
+]
+const evidenceRequiredReasons = [
+  'Unexpected motorcycle-related issue',
+  'Vehicle breakdown or mechanical problem',
+  'Accident or road incident',
+  'Health-related issue'
+]
+const requiresEvidence = computed(() => evidenceRequiredReasons.includes(cancelReason.value))
 const steps = ['Requested', 'Accepted', 'Arrived', 'Ongoing', 'Completed'] as const
 const noShowWaitSeconds = computed(() => {
   if (activeRide.value?.status !== 'arrived' || !activeRide.value.arrivedAt) return null
@@ -68,6 +89,7 @@ watch(
     ) return
 
     driverNotice.value = `Passenger cancelled the ride. Reason: ${passengerRide.cancellationReason || 'Not provided'}.`
+    if (activeRide.value) void driverHistory.save(activeRide.value, 'Cancelled', passengerRide.cancellationReason || 'Passenger cancelled').catch(() => {})
     activeRide.value = null
     void router.replace('/driver/requests')
   },
@@ -108,7 +130,7 @@ watch(
   { immediate: true }
 )
 
-function updateRideStatus(expected: DriverRideStatus, next: DriverRideStatus) {
+async function updateRideStatus(expected: DriverRideStatus, next: DriverRideStatus) {
   if (!activeRide.value || activeRide.value.status !== expected) return
   if (
     expected === 'ongoing'
@@ -118,6 +140,15 @@ function updateRideStatus(expected: DriverRideStatus, next: DriverRideStatus) {
   ) {
     contactMessage.value = 'Confirm online payment before ending the trip.'
     return
+  }
+
+  if (next === 'completed') {
+    try {
+      await driverHistory.save(activeRide.value, 'Completed')
+    } catch {
+      contactMessage.value = 'Ride history could not be saved. Check the connection and try again.'
+      return
+    }
   }
 
   activeRide.value = {
@@ -156,6 +187,8 @@ function finishRide() {
 
 function openCancelDialog() {
   cancelReason.value = ''
+  cancelDescription.value = ''
+  clearEvidence()
   cancelError.value = ''
   cancelDialogOpen.value = true
 }
@@ -172,17 +205,36 @@ async function confirmCancellation() {
     cancelError.value = 'Passenger No-Show is available only after waiting 5 minutes at the pickup.'
     return
   }
-  if (ride.passengerRideId && !passengerRideStore.cancelRide(cancelReason.value, 'driver')) {
-    cancelError.value = 'This ride can no longer be cancelled.'
+  if (cancelReason.value === 'Other' && !cancelDescription.value.trim()) {
+    cancelError.value = 'Describe why you are cancelling this booking.'
+    return
+  }
+  if (requiresEvidence.value && !evidenceImage.value) {
+    cancelError.value = 'Upload a verification photo before cancelling for this reason.'
     return
   }
 
   const reason = cancelReason.value
   cancelling.value = true
-  const outcome = await cancellationPolicy.recordCancellation({
-    rideId: ride.passengerRideId ?? ride.id,
-    reason
-  })
+  let outcome: CancellationOutcome
+  try {
+    outcome = await cancellationPolicy.recordCancellation({
+      rideId: ride.passengerRideId ?? ride.id,
+      reason,
+      description: reason === 'Other' ? cancelDescription.value : undefined,
+      evidenceImage: requiresEvidence.value ? evidenceImage.value : undefined
+    })
+    await driverHistory.save(ride, 'Cancelled', reason)
+  } catch {
+    cancelling.value = false
+    cancelError.value = 'Cancellation details or photo could not be saved. Please try again.'
+    return
+  }
+  if (ride.passengerRideId && !passengerRideStore.cancelRide(reason, 'driver')) {
+    cancelling.value = false
+    cancelError.value = 'This ride can no longer be cancelled.'
+    return
+  }
   cancelling.value = false
 
   activeRide.value = null
@@ -196,6 +248,40 @@ async function confirmCancellation() {
   driverNotice.value = `Booking cancelled. Reason: ${reason}.`
     + (outcome.status === 'warning' ? ` ${CANCELLATION_WARNING}` : '')
   void router.push('/driver/requests')
+}
+
+function handleEvidenceUpload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  evidenceImage.value = ''
+  evidenceFileName.value = ''
+  cancelError.value = ''
+  if (!file) return
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    cancelError.value = 'Choose a JPG, PNG, or WEBP image.'
+    input.value = ''
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    cancelError.value = 'The image must be 5 MB or smaller.'
+    input.value = ''
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    if (typeof reader.result === 'string') {
+      evidenceImage.value = reader.result
+      evidenceFileName.value = file.name
+    } else cancelError.value = 'The selected image could not be read.'
+  }
+  reader.onerror = () => { cancelError.value = 'The selected image could not be read.' }
+  reader.readAsDataURL(file)
+}
+
+function clearEvidence() {
+  evidenceImage.value = ''
+  evidenceFileName.value = ''
+  if (evidenceInput.value) evidenceInput.value.value = ''
 }
 
 function closeCancelDialog() {
@@ -424,6 +510,29 @@ function signOut() {
             <span>Passenger No-Show (5-minute wait complete)</span>
           </label>
         </fieldset>
+        <label v-if="cancelReason === 'Other'" class="cancel-description">
+          <span>Tell us why you are cancelling</span>
+          <textarea v-model="cancelDescription" rows="3" maxlength="200" placeholder="Enter a reason"></textarea>
+          <small>{{ cancelDescription.length }}/200 characters</small>
+        </label>
+        <div v-if="requiresEvidence" class="evidence-upload">
+          <div class="evidence-upload-heading">
+            <span class="evidence-upload-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h3l1.5-2h7l1.5 2h3v11H4v-11Z"/><circle cx="12" cy="13" r="3.5"/><path d="M17.5 10h.01"/></svg>
+            </span>
+            <span><strong>Photo verification required</strong><small>Add a clear photo related to this cancellation.</small></span>
+          </div>
+          <label class="evidence-picker" for="driver-cancel-evidence">
+            <input ref="evidenceInput" id="driver-cancel-evidence" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" @change="handleEvidenceUpload" />
+            <span class="evidence-picker-plus" aria-hidden="true">+</span>
+            <span><strong>{{ evidenceImage ? 'Choose a different photo' : 'Choose a photo' }}</strong><small>JPG, PNG, or WEBP · max 5 MB</small></span>
+          </label>
+          <div v-if="evidenceImage" class="evidence-selected">
+            <img :src="evidenceImage" alt="Cancellation verification photo preview" />
+            <span><strong>Photo attached</strong><small>{{ evidenceFileName }}</small></span>
+            <button type="button" aria-label="Remove uploaded photo" @click="clearEvidence">×</button>
+          </div>
+        </div>
         <p v-if="cancelError" class="cancel-error" role="alert">{{ cancelError }}</p>
         <div class="cancel-dialog-actions">
           <button type="button" class="secondary-button" @click="closeCancelDialog">Keep Booking</button>
@@ -841,6 +950,9 @@ function signOut() {
 .cancel-dialog {
   display: grid;
   width: min(100%, 440px);
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   gap: 0.8rem;
   border-radius: 16px;
   background: #FFFFFF;
@@ -875,6 +987,176 @@ function signOut() {
 .cancel-reasons input {
   margin-top: 0.16rem;
   accent-color: #ED5000;
+}
+
+.cancel-description {
+  display: grid;
+  gap: 0.35rem;
+  color: #353535;
+  font-size: 0.78rem;
+}
+
+.cancel-description textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  border: 1px solid #D9D9D9;
+  border-radius: 9px;
+  padding: 0.6rem 0.7rem;
+  color: #222222;
+  font: inherit;
+}
+
+.cancel-description textarea:focus {
+  outline: 2px solid #F47B38;
+  outline-offset: 1px;
+}
+
+.cancel-description small {
+  color: #777777;
+  text-align: right;
+}
+
+.evidence-upload {
+  display: grid;
+  gap: 0.7rem;
+  border: 1px solid #F2D5C5;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #FFF8F3, #FFFFFF 78%);
+  padding: 0.8rem;
+}
+
+.evidence-upload-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.evidence-upload-heading > span:last-child,
+.evidence-selected > span {
+  display: grid;
+  min-width: 0;
+  gap: 0.16rem;
+}
+
+.evidence-upload-heading strong,
+.evidence-selected strong {
+  color: #3D302A;
+  font-size: 0.76rem;
+}
+
+.evidence-upload-heading small,
+.evidence-selected small {
+  color: #766A64;
+  font-size: 0.66rem;
+  overflow-wrap: anywhere;
+}
+
+.evidence-upload-icon,
+.evidence-picker-plus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #FFE9DC;
+  color: #C94D0B;
+}
+
+.evidence-upload-icon svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.evidence-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 62px;
+  border: 1.5px dashed #E98A5A;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.82);
+  padding: 0.55rem 0.7rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.evidence-picker:hover,
+.evidence-picker:focus-within {
+  border-color: #ED5000;
+  background: #FFF1E8;
+}
+
+.evidence-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.evidence-picker-plus {
+  font-size: 1.35rem;
+  font-weight: 400;
+}
+
+.evidence-picker > span:last-child {
+  display: grid;
+  gap: 0.16rem;
+}
+
+.evidence-picker strong {
+  color: #B74308;
+  font-size: 0.74rem;
+}
+
+.evidence-picker small {
+  color: #766A64;
+  font-size: 0.64rem;
+}
+
+.evidence-selected {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  border: 1px solid #E7E8E4;
+  border-radius: 10px;
+  background: #FFFFFF;
+  padding: 0.45rem;
+}
+
+.evidence-selected img {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.evidence-selected > span {
+  flex: 1;
+}
+
+.evidence-selected button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: #F5F1EE;
+  color: #8B3522;
+  font-size: 1.15rem;
+  cursor: pointer;
 }
 
 

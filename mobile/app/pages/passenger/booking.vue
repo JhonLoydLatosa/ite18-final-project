@@ -10,6 +10,8 @@ const route = useRoute()
 const ride = computed(() => rideStore.ride)
 const isSummaryRoute = computed(() => route.path === '/passenger/booking/summary')
 const pickupSearch = ref('')
+const pickupMode = ref<'current' | 'search'>('search')
+const isLocatingPickup = ref(false)
 const selectedPickup = ref<RidePlace | null>(null)
 const pickupSuggestions = ref<ButuanPlace[]>([])
 const pickupSearchStatus = ref('')
@@ -34,9 +36,52 @@ onMounted(() => {
 
   const pickupEntryRequired = ride.value.pickupEntryRequired
     ?? ['current location', 'butuan city center'].includes(ride.value.pickup.label.toLowerCase())
+  pickupMode.value = pickupEntryRequired ? 'current' : 'search'
   pickupSearch.value = pickupEntryRequired ? '' : ride.value.pickup.label
+  if (pickupEntryRequired) useCurrentLocation()
   selectedPickup.value = pickupEntryRequired ? null : ride.value.pickup
 })
+
+function choosePickupMode(mode: 'current' | 'search') {
+  pickupMode.value = mode
+  pickupSearch.value = ''
+  pickupSuggestions.value = []
+  pickupSearchStatus.value = ''
+  pickupError.value = ''
+  selectedPickup.value = null
+  if (mode === 'current') useCurrentLocation()
+}
+
+function useCurrentLocation() {
+  if (!navigator.geolocation || isLocatingPickup.value) {
+    pickupSearchStatus.value = 'Location access is unavailable. Search for a pickup point instead.'
+    return
+  }
+  isLocatingPickup.value = true
+  pickupSearchStatus.value = 'Finding your current location...'
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      isLocatingPickup.value = false
+      const { latitude, longitude } = position.coords
+      if (!isWithinButuanCity(latitude, longitude)) {
+        pickupSearchStatus.value = 'Your current location is outside the Butuan City service area. Search for a pickup point in Butuan.'
+        return
+      }
+      void selectPickup({
+        name: 'Current location',
+        address: 'Your detected location',
+        label: 'Current location',
+        latitude,
+        longitude
+      })
+    },
+    () => {
+      isLocatingPickup.value = false
+      pickupSearchStatus.value = 'Could not access your location. Allow location access or search for a pickup point.'
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+  )
+}
 
 function onPickupInput() {
   pickupSearchController?.abort()
@@ -222,33 +267,42 @@ onBeforeUnmount(() => {
       <form class="flow-card" @submit.prevent="proceedToSummary">
         <h2>Booking Details</h2>
         <div class="field-group">
-          <label class="field-label" for="pickup">Pickup</label>
-          <input
-            id="pickup"
-            v-model="pickupSearch"
-            class="field-input"
-            type="text"
-            autocomplete="off"
-            placeholder="Search in Butuan City"
-            @input="onPickupInput"
-            @keydown.enter.prevent="searchPickup"
-          />
-          <button
-            type="button"
-            class="search-location-button"
-            :disabled="pickupSearch.trim().length < 3 || isSearchingPickup"
-            @click="searchPickup"
-          >
-            {{ isSearchingPickup ? 'Searching...' : 'Search pickup in Butuan' }}
-          </button>
-          <ul v-if="pickupSuggestions.length" class="location-suggestions" role="listbox" aria-label="Pickup suggestions">
-            <li v-for="place in pickupSuggestions" :key="`${place.latitude},${place.longitude}`">
-              <button type="button" role="option" @click="selectPickup(place)">
-                {{ place.label }}
-              </button>
-            </li>
-          </ul>
-          <p v-if="pickupSearchStatus" class="search-status" role="status">{{ pickupSearchStatus }}</p>
+          <label class="field-label" for="pickup-choice">Pickup</label>
+          <select id="pickup-choice" class="field-input pickup-select" :class="{ 'search-mode': pickupMode === 'search' }" :value="pickupMode" @change="choosePickupMode(($event.target as HTMLSelectElement).value as 'current' | 'search')">
+            <option value="current">Use current location</option>
+            <option value="search">Search another pickup point</option>
+          </select>
+          <p v-if="pickupMode === 'current'" class="search-status" role="status">
+            {{ isLocatingPickup ? 'Finding your current location...' : selectedPickup?.label || pickupSearchStatus || 'Your pickup will use your current location.' }}
+          </p>
+          <template v-else>
+            <input
+              id="pickup"
+              v-model="pickupSearch"
+              class="field-input"
+              type="text"
+              autocomplete="off"
+              placeholder="Search in Butuan City"
+              @input="onPickupInput"
+              @keydown.enter.prevent="searchPickup"
+            />
+            <button
+              type="button"
+              class="search-location-button"
+              :disabled="pickupSearch.trim().length < 3 || isSearchingPickup"
+              @click="searchPickup"
+            >
+              {{ isSearchingPickup ? 'Searching...' : 'Search pickup in Butuan' }}
+            </button>
+            <ul v-if="pickupSuggestions.length" class="location-suggestions" role="listbox" aria-label="Pickup suggestions">
+              <li v-for="place in pickupSuggestions" :key="`${place.latitude},${place.longitude}`">
+                <button type="button" role="option" @click="selectPickup(place)">
+                  {{ place.label }}
+                </button>
+              </li>
+            </ul>
+            <p v-if="pickupSearchStatus" class="search-status" role="status">{{ pickupSearchStatus }}</p>
+          </template>
           <p v-if="pickupError" class="field-error" role="alert">{{ pickupError }}</p>
         </div>
         <label class="field-label" for="destination">Destination</label>
@@ -350,6 +404,23 @@ onBeforeUnmount(() => {
   position: relative;
   display: grid;
   gap: 0.32rem;
+}
+
+.pickup-select {
+  width: 100%;
+  height: 42px;
+  padding: 0 0.85rem;
+  border-radius: 10px;
+  border: 1.5px solid #D9D9D9;
+  background-color: #FFFFFF;
+  color: #353535;
+  font: inherit;
+}
+
+.pickup-select.search-mode {
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .location-suggestions {
