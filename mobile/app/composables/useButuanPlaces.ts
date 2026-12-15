@@ -178,8 +178,12 @@ export function isWithinButuanCity(latitude: number, longitude: number): boolean
     currentIndex < BUTUAN_CITY_BOUNDARY.length;
     previousIndex = currentIndex++
   ) {
-    const [currentLatitude, currentLongitude] = BUTUAN_CITY_BOUNDARY[currentIndex]
-    const [previousLatitude, previousLongitude] = BUTUAN_CITY_BOUNDARY[previousIndex]
+    const currentPoint = BUTUAN_CITY_BOUNDARY[currentIndex]
+    const previousPoint = BUTUAN_CITY_BOUNDARY[previousIndex]
+    if (!currentPoint || !previousPoint) continue
+
+    const [currentLatitude, currentLongitude] = currentPoint
+    const [previousLatitude, previousLongitude] = previousPoint
     const crossesLatitude = (currentLatitude > latitude) !== (previousLatitude > latitude)
     const boundaryLongitude = ((previousLongitude - currentLongitude)
       * (latitude - currentLatitude))
@@ -235,7 +239,7 @@ export async function searchButuanPlaces(
     lang: 'en',
     bbox: `${BUTUAN_CITY_BOUNDS.west},${BUTUAN_CITY_BOUNDS.south},${BUTUAN_CITY_BOUNDS.east},${BUTUAN_CITY_BOUNDS.north}`
   })
-  const response = await fetch(`https://photon.komoot.io/api/?${params}`, {
+  const response = await fetch(`/api/places?${params}`, {
     signal,
     headers: { Accept: 'application/json' }
   })
